@@ -1,0 +1,93 @@
+\documentclass[11pt]{amsart}
+\usepackage{studia}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+
+%\setcounter{page}{...}    % to be filled by editors
+\coordinates{LX}{1}{2015}  % to be filled by editors
+%\def\DOI{...}             % to be filled by editors
+
+\title[Predicting slow Raft leaders]{Predicting Slow Leaders: Leadership Transfer against Gray Failures in Raft-based Distributed Systems}
+\author{Raluca-Cristina Boca}
+\address{Babe\c{s}-Bolyai University, Faculty of Mathematics and Computer Science, Cluj-Napoca, Romania}
+\email{raluca.boca@stud.ubbcluj.ro, ralucaboca06@gmail.com}
+\date{...} 
+
+\subjclass[2010]{68M14, 68M15, 68M20}
+\subjclassCR{C.2.4 [\textbf{Computer-Communication Networks}]: Distributed Systems -- \textit{Distributed applications};
+  C.4 [\textbf{Performance of Systems}]: \textit{Fault tolerance; Reliability, availability, and serviceability}}
+\keywords{Raft, etcd, gray failures, fail-slow, leadership transfer, prediction}
+
+\begin{document}
+
+\begin{abstract}
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}
+The main contributions are:
+\begin{itemize}
+  \item
+  \item
+  \item
+\end{itemize}
+
+\section{Related Work}
+\label{sec:related}
+\subsection{Slow and gray failures}
+\subsection{Reactive detection and mitigation}
+\subsection{Slowdown-tolerant consensus}
+\subsection{Failure prediction}
+
+\section{Proposed Approach}
+\label{sec:approach}
+
+\section{Models and Algorithms}
+\label{sec:algorithm}
+\subsection{Threshold}
+\subsection{Reactive and predictive rules}
+\subsection{Logistic regression model}
+\subsection{Controller loop}
+
+\begin{algorithm}
+\caption{Controller loop, executed once per second}
+\label{alg:controller}
+\begin{algorithmic}[1]
+\State measure the response time $r_i(t)$ of every node $i$; find the leader $L$
+\If{$t < T_\ell$} \State learning phase: store $r_L(t)$
+\ElsIf{$t = T_\ell$} \State compute the normal latency $\mu$ and the threshold $\theta$
+\ElsIf{no transfer in the last $C$ seconds}
+  \State decide with the rule of the mode (reactive, predictive or logistic)
+  \If{the rule fires}
+    \State $L' \gets$ the fastest follower; transfer the leadership to $L'$
+  \EndIf
+\EndIf
+\end{algorithmic}
+\end{algorithm}
+
+\section{Evaluation Methodology}
+\label{sec:method}
+\subsection{Environment and data}
+\subsection{Scenarios and compared variants}
+\subsection{Metrics}
+\subsection{An illustrative example}
+
+\section{Results}
+\label{sec:results}
+\subsection{Initial case study}
+\subsection{Gradual slowdown}
+\subsection{Sudden slowdown}
+\subsection{Short spikes and false alarms}
+\subsection{Answers to the research questions}
+
+\section{Threats to Validity}
+
+\section{Conclusions and Future Work}
+
+\bibliographystyle{acm}
+\bibliography{refs}
+
+\end{document}
