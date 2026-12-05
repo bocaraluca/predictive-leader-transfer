@@ -1,0 +1,38 @@
+{
+  "features": [
+    "level",
+    "trend",
+    "noise",
+    "vs_followers"
+  ],
+  "mean": [
+    3.541376186937409,
+    0.09345981294610615,
+    1.045953826391874,
+    4.895764356628579
+  ],
+  "std": [
+    5.663154731585826,
+    5.145325745620109,
+    2.116481118060696,
+    9.252165766910469
+  ],
+  "coef": [
+    5.365318777201212,
+    5.078955010669033,
+    -4.414321827607018,
+    0.6391292655993316
+  ],
+  "intercept": -1.0017828649703173,
+  "trained_on": [
+    "results/net-gradual\\none_rep1",
+    "results/net-gradual\\none_rep2",
+    "results/net-gradual\\none_rep3",
+    "results/net-gradual\\predictive_rep1",
+    "results/net-gradual\\predictive_rep2",
+    "results/net-gradual\\predictive_rep3",
+    "results/net-gradual\\reactive_rep1",
+    "results/net-gradual\\reactive_rep2",
+    "results/net-gradual\\reactive_rep3"
+  ]
+}
