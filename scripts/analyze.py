@@ -30,6 +30,14 @@ def analyze_run(folder):
     transfers = actions[actions["action"] == "transfer"]
     first = transfers["timestamp"].min() - meta["degradation_start"] if len(transfers) else None
 
+    # a transfer is needed only while the leader is really slow; in "spikes" it is never needed
+    times = transfers["timestamp"] - meta["degradation_start"]
+    length = meta["degradation_end"] - meta["degradation_start"]
+    if meta["scenario"] == "spikes":
+        needed = 0
+    else:
+        needed = int(((times >= 0) & (times <= length)).sum())
+
     return {
         "run": os.path.basename(folder),
         "mode": meta["mode"],
@@ -40,6 +48,8 @@ def analyze_run(folder):
         "slow_seconds": slow_seconds,
         "transfers": len(transfers),
         "first_transfer_s": None if first is None else round(first, 1),
+        "needed_transfers": needed,
+        "false_alarms": len(transfers) - needed,
     }, w, transfers["timestamp"] - meta["degradation_start"]
 
 
@@ -47,8 +57,9 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--scenario", required=True)
     p.add_argument("--plot-rep", type=int, default=1)
+    p.add_argument("--results-dir", default="results")
     args = p.parse_args()
-    base = os.path.join("results", args.scenario)
+    base = os.path.join(args.results_dir, args.scenario)
 
     rows, curves = [], {}
     for folder in sorted(glob.glob(os.path.join(base, "*_rep*"))):
@@ -64,6 +75,18 @@ def main():
     print(summary.to_string(index=False))
     print("\nAverage per mode:")
     print(summary.groupby("mode")[["median_ms", "p99_ms", "slow_seconds", "transfers", "first_transfer_s"]].mean().round(1))
+
+    # precision: how many of the transfers were needed; recall: in how many slow runs the leader was moved
+    active = summary[summary["mode"] != "none"]
+    if len(active):
+        print("\nTransfers:")
+        for mode, g in active.groupby("mode"):
+            total = g["transfers"].sum()
+            precision = g["needed_transfers"].sum() / total if total else float("nan")
+            line = f"  {mode:10s} transfers={total} false_alarms={g['false_alarms'].sum()} precision={precision:.2f}"
+            if args.scenario != "spikes":
+                line += f" recall={(g['needed_transfers'] > 0).mean():.2f}"
+            print(line)
 
     plt.figure(figsize=(9, 4.5))
     for mode, (w, transfer_times) in sorted(curves.items()):

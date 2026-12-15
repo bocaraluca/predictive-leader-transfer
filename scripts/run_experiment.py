@@ -32,13 +32,15 @@ def make_leader(node):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--scenario", choices=list(degrade.SCENARIO_LENGTH), required=True)
-    p.add_argument("--mode", choices=["none", "reactive", "predictive"], required=True)
+    p.add_argument("--mode", choices=["none", "reactive", "predictive", "logistic"], required=True)
     p.add_argument("--rep", type=int, default=1)
     p.add_argument("--warmup", type=int, default=30)
     p.add_argument("--tail", type=int, default=30)
+    p.add_argument("--threshold-mode", choices=["median", "noise"], default="median")
+    p.add_argument("--results-dir", default="results")
     args = p.parse_args()
 
-    out = os.path.join("results", args.scenario, f"{args.mode}_rep{args.rep}")
+    out = os.path.join(args.results_dir, args.scenario, f"{args.mode}_rep{args.rep}")
     os.makedirs(out, exist_ok=True)
 
     print("Resetting all nodes ...")
@@ -56,9 +58,11 @@ def main():
                                  "--duration", str(total), "--endpoints", followers,
                                  "--out", os.path.join(out, "workload.csv")])
     controller = subprocess.Popen([sys.executable, os.path.join(HERE, "controller.py"),
-                                   "--mode", args.mode, "--duration", str(total), "--out", out])
+                                   "--mode", args.mode, "--duration", str(total), "--out", out,
+                                   "--threshold-mode", args.threshold_mode])
 
     meta = {"scenario": args.scenario, "mode": args.mode, "rep": args.rep,
+            "threshold_mode": args.threshold_mode,
             "slow_node": SLOW_NODE, "start": time.time()}
     time.sleep(args.warmup)
     meta["degradation_start"] = time.time()
