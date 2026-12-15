@@ -1,0 +1,2 @@
+timestamp,action,from,to,detail
+1797352945.604,calibrated,etcd1,,normal=5.47ms threshold=46.80ms

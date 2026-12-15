@@ -1,0 +1,11 @@
+{
+  "scenario": "net-sudden",
+  "mode": "reactive",
+  "rep": 1,
+  "threshold_mode": "noise",
+  "slow_node": "etcd1",
+  "start": 1797351305.836495,
+  "degradation_start": 1797351335.8368616,
+  "degradation_end": 1797351417.211789,
+  "end": 1797351446.1956139
+}

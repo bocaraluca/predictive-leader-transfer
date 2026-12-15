@@ -1,0 +1,3 @@
+timestamp,action,from,to,detail
+1797351916.548,calibrated,etcd1,,normal=13.33ms threshold=44.17ms
+1797351937.477,transfer,etcd1,etcd3,"slow for 5s, current=306.4ms"

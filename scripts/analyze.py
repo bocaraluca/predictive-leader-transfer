@@ -50,6 +50,7 @@ def analyze_run(folder):
         "slow_seconds": slow_seconds,
         "transfers": len(transfers),
         "first_transfer_s": None if first is None else round(first, 1),
+        "degradation_s": round(length, 1),  # should be about 80 s; much more means a docker command hung
         "needed_transfers": needed,
         "false_alarms": len(transfers) - needed,
     }, w, transfers["timestamp"] - meta["degradation_start"]

@@ -1,0 +1,4 @@
+timestamp,action,from,to,detail
+1797353234.792,calibrated,etcd1,,normal=16.00ms threshold=48.00ms
+1797353252.618,transfer,etcd1,etcd3,"predicted=485.3ms, current=305.8ms"
+1797353352.196,transfer,etcd3,etcd1,"predicted=80.4ms, current=39.1ms"
