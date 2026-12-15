@@ -10,6 +10,7 @@ Usage:
 import argparse
 import csv
 import random
+import functools
 import subprocess
 import time
 
@@ -31,10 +32,24 @@ def docker(*args):
     return subprocess.run(["docker", *args], capture_output=True, text=True)
 
 
+def helper(node):
+    """Name of a netshoot container that stays running inside the network of the node.
+    Starting a new container for every tc command was too slow (20+ s), so the helper
+    is started once and then reused with docker exec. It is recreated if the node's
+    container changed (for example after docker compose down / up)."""
+    name = f"tc-{node}"
+    node_id = docker("inspect", "-f", "{{.Id}}", node).stdout.strip()
+    seen = docker("inspect", "-f", '{{index .Config.Labels "target"}} {{.State.Running}}', name).stdout.split()
+    if seen != [node_id, "true"]:
+        docker("rm", "-f", name)
+        docker("run", "-d", "--name", name, "--label", f"target={node_id}", "--net", f"container:{node}",
+               "--cap-add", "NET_ADMIN", "nicolaka/netshoot", "sleep", "infinity")
+    return name
+
+
 def tc(node, *args):
-    """Runs a tc command inside the network of the given node."""
-    return docker("run", "--rm", "--net", f"container:{node}", "--cap-add", "NET_ADMIN",
-                  "nicolaka/netshoot", "tc", *args)
+    """Runs a tc command inside the network of the given node"""
+    return docker("exec", helper(node), "tc", *args)
 
 
 def set_delay(node, ms):
@@ -45,6 +60,7 @@ def remove_delay(node):
     tc(node, "qdisc", "del", "dev", "eth0", "root")
 
 
+@functools.lru_cache(maxsize=None)
 def all_cpus():
     return docker("info", "--format", "{{.NCPU}}").stdout.strip()
 
@@ -74,23 +90,24 @@ def run(node, scenario, log_path=None):
 
     start = time.time()
     if scenario == "net-gradual":
-        for ms in NET_STEPS_MS:
+        for i, ms in enumerate(NET_STEPS_MS):
             set_delay(node, ms)
             record("net_delay_ms", ms)
-            time.sleep(STEP_SECONDS)
+            # wait until the end of this step, even if the docker command was slow
+            time.sleep(max(0.0, start + (i + 1) * STEP_SECONDS - time.time()))
     elif scenario == "net-sudden":
         set_delay(node, 150)
         record("net_delay_ms", 150)
-        time.sleep(SCENARIO_LENGTH[scenario])
+        time.sleep(max(0.0, start + SCENARIO_LENGTH[scenario] - time.time()))
     elif scenario == "cpu-gradual":
-        for cpus in CPU_STEPS:
+        for i, cpus in enumerate(CPU_STEPS):
             set_cpu(node, cpus)
             record("cpus", cpus)
-            time.sleep(STEP_SECONDS)
+            time.sleep(max(0.0, start + (i + 1) * STEP_SECONDS - time.time()))
     elif scenario == "cpu-sudden":
         set_cpu(node, 0.01)
         record("cpus", 0.01)
-        time.sleep(SCENARIO_LENGTH[scenario])
+        time.sleep(max(0.0, start + SCENARIO_LENGTH[scenario] - time.time()))
     elif scenario == "spikes":
         # short random slowdowns that should NOT trigger a leader change
         while time.time() - start < SCENARIO_LENGTH[scenario] - 5:

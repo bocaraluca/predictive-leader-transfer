@@ -48,5 +48,8 @@ def find_leader():
 def transfer_leadership(leader_name, target_name, ids):
     """Asks the current leader to hand leadership to target_name (etcd 'move-leader')"""
     url = NODES[leader_name] + "/v3/maintenance/transfer-leadership"
-    r = requests.post(url, json={"targetID": ids[target_name]}, timeout=5)
-    return r.status_code == 200 and "error" not in r.json()
+    try:
+        r = requests.post(url, json={"targetID": ids[target_name]}, timeout=5)
+        return r.status_code == 200 and "error" not in r.json()
+    except (requests.RequestException, ValueError):
+        return False # the leader did not answer in time, try again later

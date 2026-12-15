@@ -1,0 +1,29 @@
+# Optional: keeps the etcd data in memory (tmpfs) instead of on disk.
+# Used for the validation because the laptop disk became very slow
+# (etcd logged "slow fdatasync" > 1 s), which made every write take seconds.
+# Usage: docker compose -f docker-compose.yml -f docker-compose.memory.yml up -d
+services:
+  etcd1:
+    tmpfs: ["/etcd-data"]
+    command: >
+      etcd --name etcd1 --data-dir /etcd-data
+      --listen-client-urls http://0.0.0.0:2379 --advertise-client-urls http://etcd1:2379
+      --listen-peer-urls http://0.0.0.0:2380 --initial-advertise-peer-urls http://etcd1:2380
+      --initial-cluster etcd1=http://etcd1:2380,etcd2=http://etcd2:2380,etcd3=http://etcd3:2380
+      --initial-cluster-state new
+  etcd2:
+    tmpfs: ["/etcd-data"]
+    command: >
+      etcd --name etcd2 --data-dir /etcd-data
+      --listen-client-urls http://0.0.0.0:2379 --advertise-client-urls http://etcd2:2379
+      --listen-peer-urls http://0.0.0.0:2380 --initial-advertise-peer-urls http://etcd2:2380
+      --initial-cluster etcd1=http://etcd1:2380,etcd2=http://etcd2:2380,etcd3=http://etcd3:2380
+      --initial-cluster-state new
+  etcd3:
+    tmpfs: ["/etcd-data"]
+    command: >
+      etcd --name etcd3 --data-dir /etcd-data
+      --listen-client-urls http://0.0.0.0:2379 --advertise-client-urls http://etcd3:2379
+      --listen-peer-urls http://0.0.0.0:2380 --initial-advertise-peer-urls http://etcd3:2380
+      --initial-cluster etcd1=http://etcd1:2380,etcd2=http://etcd2:2380,etcd3=http://etcd3:2380
+      --initial-cluster-state new

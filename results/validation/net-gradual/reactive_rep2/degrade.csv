@@ -1,0 +1,10 @@
+timestamp,action,value
+1797348754.454,net_delay_ms,10
+1797348764.431,net_delay_ms,20
+1797348774.437,net_delay_ms,40
+1797348784.691,net_delay_ms,60
+1797348794.425,net_delay_ms,80
+1797348804.445,net_delay_ms,100
+1797348814.428,net_delay_ms,150
+1797348824.427,net_delay_ms,200
+1797348835.221,reset,

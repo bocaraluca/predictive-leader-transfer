@@ -30,13 +30,15 @@ def analyze_run(folder):
     transfers = actions[actions["action"] == "transfer"]
     first = transfers["timestamp"].min() - meta["degradation_start"] if len(transfers) else None
 
-    # a transfer is needed only while the leader is really slow; in "spikes" it is never needed
+    # a transfer is needed only if it moves the leadership away from the slowed node
+    # while it is really slow; in "spikes" it is never needed
     times = transfers["timestamp"] - meta["degradation_start"]
     length = meta["degradation_end"] - meta["degradation_start"]
     if meta["scenario"] == "spikes":
         needed = 0
     else:
-        needed = int(((times >= 0) & (times <= length)).sum())
+        from_slow = transfers["from"] == meta["slow_node"]
+        needed = int(((times >= 0) & (times <= length) & from_slow).sum())
 
     return {
         "run": os.path.basename(folder),

@@ -1,0 +1,11 @@
+{
+  "scenario": "net-gradual",
+  "mode": "reactive",
+  "rep": 5,
+  "threshold_mode": "noise",
+  "slow_node": "etcd1",
+  "start": 1797350501.31371,
+  "degradation_start": 1797350531.313837,
+  "degradation_end": 1797350614.810251,
+  "end": 1797350641.8100412
+}
