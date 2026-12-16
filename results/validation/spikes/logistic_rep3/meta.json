@@ -1,0 +1,11 @@
+{
+  "scenario": "spikes",
+  "mode": "logistic",
+  "rep": 3,
+  "threshold_mode": "noise",
+  "slow_node": "etcd1",
+  "start": 1797357871.5631373,
+  "degradation_start": 1797357901.5634353,
+  "degradation_end": 1797357979.665846,
+  "end": 1797358011.8520372
+}
