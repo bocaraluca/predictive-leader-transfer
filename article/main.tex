@@ -23,19 +23,32 @@
 \begin{document}
 
 \begin{abstract}
-% TODO: written at the end, after the spikes scenario (max. 250 words, no citations)
+In Raft-based systems every write goes through the leader, so a leader that becomes slow but keeps sending heartbeats slows down the whole cluster without being replaced. We measured this on a three-node etcd cluster: a network delay of 100\,ms on the leader raised the median write latency from 49 to 208\,ms, and the leader did not change. We propose an external controller that watches the response time of the nodes, predicts that the leader is becoming slow and moves the leadership to the fastest follower with the transfer operation that etcd already offers, without modifying or restarting any node. We compared a reactive rule, a rule that extrapolates the latency trend and a logistic regression model, under a gradual slowdown, a sudden slowdown and short latency spikes, with five runs per configuration. Under a gradual slowdown, the trend rule moved the leadership on average 13 seconds earlier than the reactive rule and lowered the 99th percentile latency from 75 to 66\,ms; without a controller it was 404\,ms. Under a sudden slowdown, it acted after 2.8 instead of 6.4 seconds, and the 99th percentile latency dropped from 307 to 64\,ms. The logistic model was as fast but not more precise. The price of acting early was a higher number of unnecessary transfers: both predictive rules reacted to every series of two-second spikes, which the reactive rule ignored.
 \end{abstract}
 
 \maketitle
 
 \section{Introduction}
-% TODO: written at the end, after the spikes scenario
+Consensus protocols such as Raft~\cite{raft} keep the replicas of a distributed system consistent by sending every write through a single leader, which forwards it to the followers and waits for a majority to confirm it. Raft replaces a leader only when the followers stop receiving its heartbeats, that is, when the leader has crashed or is cut off. Production systems, however, often fail in a less visible way: a component keeps working, but much slower than normal~\cite{failslow}. Such \emph{gray failures} are not seen by the failure detector of the system, but they are seen by its users~\cite{grayfailure}. When the slow component is the leader, every write of the cluster becomes slow, and the leader is not replaced because it still answers heartbeats~\cite{onesize}.
+
+The problem matters because Raft is used by widely deployed systems. etcd, for example, stores the state of Kubernetes, so a slow etcd leader slows down the control plane of a whole cluster. Existing solutions either detect the slow node after the slowdown has appeared and isolate or restart it~\cite{iaso,perseus}, or change the consensus protocol so that it tolerates or avoids a slow leader~\cite{copilots,avicenna,seer}. The first kind acts only after the clients have already suffered, and the second kind cannot be applied to an existing, unmodified system. Failure prediction has been used successfully for whole machines and disks~\cite{ubl,nodefailure,diskerror}, but, to our knowledge, not for the slowdown of a consensus leader.
+
+We study whether the slowdown of a Raft leader can be predicted from outside the system and avoided by moving the leadership in advance. We address four research questions:
+\begin{itemize}
+  \item \textbf{RQ1.} Can a leader slowdown be predicted from the response times of the nodes, and how much earlier than a reactive rule?
+  \item \textbf{RQ2.} Does moving the leadership early reduce the write latency compared to a reactive rule and to no action?
+  \item \textbf{RQ3.} How many unnecessary transfers does prediction cause, and how do they affect the cluster?
+  \item \textbf{RQ4.} For which kinds of slowdown does prediction help, and when does it fail?
+\end{itemize}
+
 The main contributions are:
 \begin{itemize}
-  \item
-  \item
-  \item
+  \item an external controller that moves the leadership of an unmodified etcd cluster away from a leader that is becoming slow, with a reactive, a trend-based and a logistic regression rule that share the same threshold and transfer mechanism (Sections~\ref{sec:approach} and~\ref{sec:algorithm});
+  \item a reproducible test environment that injects network slowdowns into the leader of a Docker-based etcd cluster, with a small illustrative example of the decision rules (Section~\ref{sec:method});
+  \item an experimental comparison of the rules under gradual, sudden and short slowdowns, with five runs per configuration, which quantifies both the gain in reaction time and latency and the cost in unnecessary transfers (Section~\ref{sec:results}).
 \end{itemize}
+
+Section~\ref{sec:related} presents the related work, Section~\ref{sec:approach} the proposed approach and Section~\ref{sec:algorithm} its models and algorithm. Section~\ref{sec:method} describes the evaluation methodology and Section~\ref{sec:results} the results. Section~\ref{sec:threats} discusses the threats to validity and Section~\ref{sec:conclusions} concludes the paper.
 
 \section{Related Work}
 \label{sec:related}
@@ -125,7 +138,30 @@ After a transfer, the new leader is the follower with the lowest median response
 \begin{equation}
   L' = \arg\min_{j \neq L} \operatorname{median}\{r_j(t-4), \dots, r_j(t)\},
 \end{equation}
-and no other transfer is allowed for $C = 30$ seconds. Algorithm~\ref{alg:controller} shows the complete loop.
+and no other transfer is allowed for $C = 30$ seconds. Algorithm~\ref{alg:controller} shows the complete loop, and Table~\ref{tab:params} lists all its parameters. They were chosen by hand before the experiments, to fit the latency of the test environment, and were not tuned afterwards.
+
+\begin{table}[ht]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llr}
+\toprule
+Symbol & Meaning & Value \\
+\midrule
+$T_\ell$ & length of the learning phase & 15\,s \\
+$k$ & threshold as a multiple of the normal latency & 3 \\
+$m$ & minimum margin of the threshold & 20\,ms \\
+$K$ & slow seconds in a row needed by the reactive rule & 5 \\
+$W$ & window of the trend and of the noise & 10\,s \\
+$H$ & prediction horizon & 10\,s \\
+-- & consecutive alarms needed by the predictive rules & 2 \\
+-- & probability above which the logistic rule raises an alarm & 0.5 \\
+$C$ & cooldown after a transfer & 30\,s \\
+\bottomrule
+\end{tabular}
+\caption{Parameters of the controller.}
+\label{tab:params}
+\end{table}
 
 \begin{algorithm}
 \caption{Controller loop, executed once per second}
@@ -255,18 +291,61 @@ logistic   & $80.4 \pm 41.6$  & $2.6$  & $4.3 \pm 1.7^{*}$  & 2   & 0.67 / 0.80 
 Over both scenarios there were six false alarms, three for each scenario. Two of them happened before the degradation started, in runs whose learning phase measured a low normal latency (5.9 and 10.5\,ms, against about 15\,ms in most runs), so a normal spike looked large relative to $\mu$. The other four moved the leadership between two healthy nodes after the slowed node had already been replaced: one during the degradation and three after it ended. These transfers did not slow down the cluster, but they were not needed.
 
 \subsection{Short spikes and false alarms}
-% TODO: after the spikes scenario
+The \emph{spikes} scenario was designed to measure false alarms: the leader was delayed by 150\,ms for two seconds at a time, five to eight times per run, and was normal in between. Table~\ref{tab:spikes} shows the results and Figure~\ref{fig:spikes} shows one run. The reactive controller needed five slow seconds in a row, so it ignored the spikes in four of the five runs; in the fifth it moved the leadership twice, during a period in which the whole environment was slower (in the same repetition, the predictive and the logistic runs measured a normal write latency of 65--77\,ms instead of 46\,ms). The predictive and the logistic controllers moved the leadership once in every run. Except for one transfer that the predictive controller made 9.5 seconds before the first spike, all of these transfers happened while the leader answered in more than 300\,ms, that is, during a spike, between 1.4 and 25.4 seconds after the scenario started: a jump from about 15 to 305\,ms within two seconds produced the same steep slope and the same high probability as the start of a sudden slowdown, so the rules could not tell the two cases apart.
+
+By our definition all of these transfers were false alarms, because the leader was never slow for long. They did not harm the clients, however. Since the spikes kept hitting the same node, moving the leadership away from it removed their effect: in four of the five runs of the trend rule and in three of the five runs of the logistic rule the p99 latency dropped to about 50\,ms, against 346\,ms without a controller, and the number of slow seconds dropped from 13.6 to 1.4 and 2.6. A leader that stalls repeatedly may therefore be worth replacing, but the controllers made this decision after a single spike, which would cause needless transfers in a cluster with isolated hiccups.
+
+\begin{table}[ht]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccc}
+\toprule
+Variant & p99 (ms) & Slow s & Runs with a transfer & Transfers \\
+\midrule
+none       & $345.9 \pm 0.6$   & $13.6 \pm 1.7$ & 0 of 5 & 0 \\
+reactive   & $345.9 \pm 0.2$   & $16.2 \pm 7.9$ & 1 of 5 & 2 \\
+predictive & $97.9 \pm 106.3$  & $1.4 \pm 0.9$  & 5 of 5 & 5 \\
+logistic   & $117.2 \pm 101.7$ & $2.6 \pm 0.9$  & 5 of 5 & 5 \\
+\bottomrule
+\end{tabular}
+\caption{Short spikes, five runs per variant (mean $\pm$ standard deviation). Every transfer in this scenario counts as a false alarm.}
+\label{tab:spikes}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\linewidth]{fig_spikes.png}
+\caption{Short spikes, second repetition: median write latency per second. The reactive variant stayed on the leader and its latency followed every spike; the predictive and the logistic variants moved the leadership during the first spike that they saw, and the following spikes no longer affected the clients.}
+\label{fig:spikes}
+\end{figure}
 
 \subsection{Answers to the research questions}
-% TODO: after the spikes scenario
+\textbf{RQ1.} The slowdown of the leader could be detected earlier than with a reactive rule, using only the response times of the nodes. Under a gradual slowdown the trend rule acted on average 13 seconds earlier than the reactive rule (6.7 against 19.8 seconds) and the logistic rule about 15 seconds earlier; under a sudden slowdown the gain was 3.6 seconds (2.8 against 6.4 seconds).
+
+\textbf{RQ2.} Acting earlier reduced the tail latency. Compared to the reactive rule, the trend rule lowered the p99 latency from 75.1 to 66.2\,ms under a gradual slowdown and from 306.7 to 63.6\,ms under a sudden one. Compared to no action, every controller removed almost all slow seconds. The median latency changed very little, because the slow period was short compared to the whole run.
+
+\textbf{RQ3.} The predictive rules caused more unnecessary transfers than the reactive one: one or two per scenario under real slowdowns, mostly between healthy nodes after the slow node had already been replaced, and one in every run of the spikes scenario. None of these transfers increased the latency of the clients; the cost was an extra leadership change, which in etcd takes less than a second.
+
+\textbf{RQ4.} Prediction helped most under a gradual slowdown, where the trend was visible several seconds before the leader crossed the threshold. It also helped under a sudden slowdown, mainly because the predictive rules needed two checks instead of five. It failed to distinguish a short spike from the start of a lasting slowdown, and it was sensitive to learning phases that measured an unusually low normal latency. The logistic model reacted as fast as the trend rule but was not more precise; it was trained only on gradual slowdowns, so it had never seen a spike.
 
 \section{Threats to Validity}
-% TODO: after the spikes scenario (one laptop, WSL2, in-memory etcd in the validation,
-% five repetitions, model trained on one scenario, artificial delay, parameters chosen by hand,
-% one validation run repeated because a Docker command hung for 21 minutes)
+\label{sec:threats}
+\textbf{Internal validity.} All experiments ran on one laptop, with the three nodes, the client and the controller on the same machine. During the validation the disk of the laptop became very slow, so the etcd data was kept in memory; the normal latency stayed the same, but a real deployment would also include disk time. The speed of Docker varied during the experiments: in one run of the sudden scenario a Docker command hung for 21 minutes and the run was repeated, and in the fourth repetition of the spikes scenario the normal latency was 65--77\,ms instead of 46\,ms. We reported these runs instead of removing them.
+
+\textbf{Construct validity.} The controller used the response time of a status request as a sign of a slow leader, while the clients measured the write latency; the two are related but not equal. In the spikes scenario we counted every transfer as a false alarm, although moving away from a node with repeated spikes lowered the latency of the clients.
+
+\textbf{External validity.} We tested a single system (etcd), a cluster of three nodes, one workload of about ten writes per second, and slowdowns injected as network delay. Slowdowns caused by the CPU, the disk or the network of a real data center may look different. The parameters of the controller were chosen by hand and only one setting was tested.
+
+\textbf{Conclusion validity.} Each configuration was repeated five times, and some results, in particular the p99 latency of the predictive rules, have a large standard deviation. The differences in reaction time between the reactive and the predictive rules were large and consistent across all runs, but the smaller differences, such as the one between the trend rule and the logistic model, are not conclusive.
 
 \section{Conclusions and Future Work}
-% TODO: after the spikes scenario
+\label{sec:conclusions}
+We showed that the slowdown of a Raft leader, which etcd does not handle by itself, can be mitigated from outside the system by moving the leadership early. A simple trend rule was enough to act much earlier than a reactive rule, and it reduced the tail latency under both gradual and sudden slowdowns, on an unmodified cluster and without restarting any node. This places the approach between the reactive detectors, which act after the clients have suffered, and the slowdown-tolerant protocols, which require changing the system.
+
+The experiments also showed the limit of acting early. A rule that reacts within two seconds cannot distinguish a short spike from the start of a lasting slowdown, and the learning phase sometimes measured a normal latency that was too low. A more complex model did not solve these problems: the logistic regression reacted as fast as the trend rule but caused the same kind of unnecessary transfers.
+
+Several directions remain open. The normal latency could be learned over a longer and moving window instead of the first 15 seconds. A rule could require that the leader is slower than the followers for longer before acting, or could allow early transfers only for a leader that has already stalled several times, which would keep the advantage under real slowdowns and ignore isolated hiccups. The logistic model should be trained on more kinds of slowdown, including spikes. Finally, the approach should be evaluated on larger clusters, on separate machines and on other Raft-based systems, with slowdowns of the disk and the CPU in addition to the network.
 
 \bibliographystyle{acm}
 \bibliography{refs}
